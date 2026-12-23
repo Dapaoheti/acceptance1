@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>清账工作台 · 简明版</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#ffffff; --ink:#1c2833; --mid:#4a5a6a; --dim:#8494a3;
+  --line:#dde4ec; --blue:#2563eb; --blue-bg:#eaf1fe;
+  --red:#dc2626; --red-bg:#fdecec; --green:#16a34a; --green-bg:#e9f7ee;
+  --amber:#b45309; --amber-bg:#fdf3e3;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+
+/* ===== 顶栏 ===== */
+.top{background:#fff;border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:20}
+.top h1{font-size:17px}
+.top .sub{color:var(--dim);font-size:12px}
+.top .spacer{flex:1}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--mid)}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover{background:#1d4ed8;color:#fff}
+.btn.danger{color:var(--red)}
+.btn.danger:hover{border-color:var(--red)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* ===== 状态条 ===== */
+.status{display:flex;gap:12px;padding:12px 24px;flex-wrap:wrap}
+.stat{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 18px;min-width:120px}
+.stat .n{font-size:22px;font-weight:700}
+.stat .t{color:var(--dim);font-size:12px;margin-top:2px}
+.stat.warn .n{color:var(--amber)} .stat.bad .n{color:var(--red)} .stat.ok .n{color:var(--green)}
+
+/* ===== 步骤条 ===== */
+.steps{display:flex;gap:0;padding:6px 24px 0}
+.step{flex:1;text-align:center;padding:12px;border:1px solid var(--line);border-bottom:none;border-radius:10px 10px 0 0;background:#eef1f5;color:var(--dim);cursor:pointer;font-size:14px}
+.step .no{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:#c9d2dc;color:#fff;font-size:12px;margin-right:8px}
+.step.active{background:#fff;color:var(--ink);font-weight:600}
+.step.active .no{background:var(--blue)}
+.step.done .no{background:var(--green)}
+
+/* ===== 面板 ===== */
+.main{padding:0 24px 60px}
+.panel{display:none;background:#fff;border:1px solid var(--line);border-radius:0 0 10px 10px;padding:22px}
+.panel.active{display:block}
+.panel h2{font-size:16px;margin-bottom:4px}
+.panel .desc{color:var(--dim);font-size:13px;margin-bottom:16px}
+.checkpoint{background:var(--amber-bg);border:1px solid #f0dcb8;border-radius:8px;padding:10px 14px;font-size:13px;color:var(--amber);margin:14px 0}
+.checkpoint.ok{background:var(--green-bg);border-color:#bfe6cb;color:var(--green)}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left}
+th{background:#f6f8fa;color:var(--mid);font-weight:600;white-space:nowrap}
+td input,td select{width:100%;border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-size:13px}
+td input.num{text-align:right}
+tr.row-bad{background:var(--red-bg)}
+tr.row-ok{background:var(--green-bg)}
+
+/* 异常卡片 */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px}
+.card.hdr{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card .rule{font-size:11px;color:var(--dim);font-family:Consolas,monospace}
+.card .title{font-weight:600;margin:6px 0}
+.card .why{font-size:12px;color:var(--mid);background:#f6f8fa;border-radius:6px;padding:8px 10px;margin:8px 0}
+.card .act{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.card select{flex:1;min-width:130px;border:1px solid var(--line);border-radius:6px;padding:6px}
+.card .confirm{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--green)}
+.tag{display:inline-block;font-size:11px;border-radius:4px;padding:2px 8px}
+.tag.red{background:var(--red-bg);color:var(--red)}
+.tag.green{background:var(--green-bg);color:var(--green)}
+.tag.amber{background:var(--amber-bg);color:var(--amber)}
+.tag.blue{background:var(--blue-bg);color:var(--blue)}
+
+/* 凭证 */
+.voucher{border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.voucher h3{font-size:14px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+.vtotal{display:flex;gap:24px;padding:10px 12px;background:#f6f8fa;border-radius:8px;margin-top:10px;font-family:Consolas,monospace}
+.vtotal .bad{color:var(--red);font-weight:700}
+.vtotal .good{color:var(--green);font-weight:700}
+
+/* 质检 */
+.qc-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.qc-item .qt{flex:1}
+.qc-item .qt b{display:block;font-size:13px}
+.qc-item .qt span{color:var(--dim);font-size:12px}
+.footer-bar{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.hint{font-size:12px;color:var(--dim);line-height:1.7}
+textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;font-family:Consolas,monospace}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>清账工作台 <span class="sub">· 简明版</span></h1>
+  <span class="sub">每一步都由您确认 · 所有建议均可修改 · 数据不出本页</span>
+  <div class="spacer"></div>
+  <button class="btn" onclick="loadDemo()">载入示例数据</button>
+  <button class="btn" onclick="exportJSON()">导出备份(JSON)</button>
+  <button class="btn danger" onclick="clearAll()">清空全部</button>
+</div>
+
+<div class="status">
+  <div class="stat"><div class="n" id="st-rows">0</div><div class="t">科目余额行</div></div>
+  <div class="stat warn"><div class="n" id="st-ex">0</div><div class="t">识别异常</div></div>
+  <div class="stat"><div class="n" id="st-confirmed">0</div><div class="t">已确认处理</div></div>
+  <div class="stat"><div class="n" id="st-vouchers">0</div><div class="t">凭证分录</div></div>
+  <div class="stat ok"><div class="n" id="st-qc">0/5</div><div class="t">质检通过项</div></div>
+</div>
+
+<div class="steps">
+  <div class="step active" id="step-btn-1" onclick="goStep(1)"><span class="no">1</span>导入数据</div>
+  <div class="step" id="step-btn-2" onclick="goStep(2)"><span class="no">2</span>识别与处置异常</div>
+  <div class="step" id="step-btn-3" onclick="goStep(3)"><span class="no">3</span>生成凭证</div>
+  <div class="step" id="step-btn-4" onclick="goStep(4)"><span class="no">4</span>质检与导出</div>
+</div>
+
+<div class="main">
+
+<!-- ============ 步骤1 导入数据 ============ -->
+<div class="panel active" id="panel-1">
+  <h2>① 导入科目余额表</h2>
+  <div class="desc">粘贴表格文本（从 Excel 复制，列顺序：科目编码 / 科目名称 / 核算项目 / 期末借方 / 期末贷方），或直接在下表增删改。所有数据仅保存在当前页面。</div>
+  <textarea id="paste" placeholder="示例：
+1122  应收账款  A公司  120000  0
+2202  应付账款  B供应商  0  80000
+（也可留空，直接用下方表格录入）"></textarea>
+  <div style="margin-top:10px;display:flex;gap:10px">
+    <button class="btn primary" onclick="parsePaste()">解析并追加到表格</button>
+    <button class="btn" onclick="addRow()">+ 手动加一行</button>
+  </div>
+  <div class="checkpoint" id="cp1">检查点：数据录入完成后，点击下方「确认数据，进入下一步」。未确认不会进入识别环节。</div>
+  <table id="tbl-rows">
+    <thead><tr><th style="width:110px">科目编码</th><th>科目名称</th><th style="width:140px">核算项目</th>
+      <th style="width:110px">期末借方</th><th style="width:110px">期末贷方</th><th style="width:70px">操作</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="footer-bar">
+    <button class="btn primary" id="cp1-btn" onclick="confirmStep1()">✓ 确认数据，进入下一步</button>
+  </div>
+</div>
+
+<!-- ============ 步骤2 识别与处置 ============ -->
+<div class="panel" id="panel-2">
+  <h2>② 识别异常 · 逐条人工处置</h2>
+  <div class="desc">每条异常 = 一个「建议」。规则依据公开透明；只有您<b>勾选确认</b>后才会进入凭证环节——不确认的异常只是提示，永远不自动生效。</div>
+  <div class="checkpoint" id="cp2">待确认异常：<b id="cp2-n">0</b> 条。全部处置完（或明确忽略）后，进入下一步。</div>
+  <div class="cards" id="cards"></div>
+  <div class="footer-bar">
+    <button class="btn" onclick="goStep(1)">← 返回上一步</button>
+    <button class="btn primary" id="cp2-btn" onclick="confirmStep2()">✓ 全部处置完毕，进入凭证</button>
+  </div>
+</div>
+
+<!-- ============ 步骤3 生成凭证 ============ -->
+<div class="panel" id="panel-3">
+  <h2>③ 生成凭证分录</h2>
+  <div class="desc">按已确认的处置自动生成借贷分录。<b>每一笔都可以直接改数</b>；借贷不平会实时标红——平衡之前不放行。</div>
+  <div id="vouchers"></div>
+  <div class="checkpoint" id="cp3">检查点：所有凭证借贷平衡后，才能进入质检。</div>
+  <div class="footer-bar">
+    <button class="btn" onclick="goStep(2)">← 返回上一步</button>
+    <button class="btn primary" id="cp3-btn" onclick="confirmStep3()">✓ 凭证确认无误，进入质检</button>
+  </div>
+</div>
+
+<!-- ============ 步骤4 质检与导出 ============ -->
+<div class="panel" id="panel-4">
+  <h2>④ 质检清单 · 打包导出</h2>
+  <div class="desc">自动检查 + 人工复核逐项打勾。全部通过后解锁导出按钮——导出即留痕。</div>
+  <div id="qc-list"></div>
+  <div class="footer-bar">
+    <button class="btn" onclick="goStep(3)">← 返回上一步</button>
+    <button class="btn" onclick="exportCSV()">导出凭证 CSV</button>
+    <button class="btn primary" id="export-btn" onclick="exportJSON()" disabled>🔒 全部质检通过后导出</button>
+  </div>
+</div>
+
+</div>
+
+<script>
+/* ============================================================
+   清账工作台 · 简明版
+   设计原则：①步骤手动推进 ②建议须确认 ③规则透明 ④数据可控
+   ============================================================ */
+const S = {
+  rows: [],          // {code,name,aux,dr,cr}
+  exceptions: [],    // 规则命中 {id,rule,title,why,suggest,decision,confirmed,note}
+  vouchers: [],      // {summary, lines:[{account,dr,cr}], confirmed}
+  step1OK: false, step2OK: false, step3OK: false,
+  qc: {}             // 人工质检勾选
+};
+
+/* ---------- 步骤导航（手动可控，可任意回看） ---------- */
+function goStep(n){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.step').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+n).classList.add('active');
+  document.getElementById('step-btn-'+n).classList.add('active');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ---------- 数据状态条 ---------- */
+function renderStat(){
+  document.getElementById('st-rows').textContent = S.rows.length;
+  document.getElementById('st-ex').textContent = S.exceptions.length;
+  document.getElementById('st-confirmed').textContent = S.exceptions.filter(e=>e.confirmed).length;
+  document.getElementById('st-vouchers').textContent = S.vouchers.reduce((a,v)=>a+v.lines.length,0);
+  const qcDone = Object.values(S.qc).filter(Boolean).length;
+  document.getElementById('st-qc').textContent = qcDone+'/5';
+}
+
+/* =================== 步骤1：数据 =================== */
+function renderRows(){
+  const tb = document.querySelector('#tbl-rows tbody');
+  tb.innerHTML = S.rows.map((r,i)=>`
+    <tr>
+      <td><input value="${r.code}" onchange="editRow(${i},'code',this.value)"></td>
+      <td><input value="${r.name}" onchange="editRow(${i},'name',this.value)"></td>
+      <td><input value="${r.aux}" onchange="editRow(${i},'aux',this.value)"></td>
+      <td><input class="num" type="number" value="${r.dr}" onchange="editRow(${i},'dr',this.value)"></td>
+      <td><input class="num" type="number" value="${r.cr}" onchange="editRow(${i},'cr',this.value)"></td>
+      <td><button class="btn danger" onclick="delRow(${i})">删除</button></td>
+    </tr>`).join('') || `<tr><td colspan="6" style="color:#8494a3;text-align:center">暂无数据——可粘贴导入、手动添加，或点右上「载入示例数据」</td></tr>`;
+  renderStat();
+}
+function addRow(){ S.rows.push({code:'',name:'',aux:'',dr:0,cr:0}); renderRows(); }
+function delRow(i){ if(confirm('删除第 '+(i+1)+' 行？')){ S.rows.splice(i,1); renderRows(); } }
+function editRow(i,k,v){ S.rows[i][k] = (k==='dr'||k==='cr') ? (parseFloat(v)||0) : v; }
+
+function parsePaste(){
+  const txt = document.getElementById('paste').value.trim();
+  if(!txt){ alert('请先粘贴数据，或用下方表格手动录入。'); return; }
+  let n = 0;
+  txt.split(/\r?\n/).forEach(line=>{
+    const c = line.split(/[\t,，]+/).map(s=>s.trim());
+    if(c.length >= 3 && /^[\w.\-]+$/.test(c[0])){
+      S.rows.push({code:c[0], name:c[1]||'', aux:c[2]||'', dr:parseFloat(c[3])||0, cr:parseFloat(c[4])||0});
+      n++;
+    }
+  });
+  renderRows();
+  alert(n ? ('已追加 '+n+' 行，请核对后确认。') : '没有解析出有效行（每行首列需为科目编码）。');
+}
+
+function confirmStep1(){
+  if(!S.rows.length){ alert('至少需要一行数据才能继续。'); return; }
+  S.step1OK = true;
+  document.getElementById('cp1').className = 'checkpoint ok';
+  document.getElementById('cp1').textContent = '✓ 数据已确认（'+S.rows.length+' 行）。如需修改可随时返回本页，改动后请重新确认。';
+  runRules();          // 识别只生成"建议"，绝不自动改数据
+  renderCards();
+  goStep(2);
+}
+
+/* =================== 步骤2：规则识别（只给建议） =================== */
+const RULES = [
+  {id:'R01', name:'应收贷方余额', hit:r=>r.code.startsWith('1122')&&r.cr>0,
+   why:'应收账款为借方科目，出现贷方余额说明可能是预收性质或串户。', suggest:'重分类至预收账款'},
+  {id:'R02', name:'预收借方余额', hit:r=>r.code.startsWith('2203')&&r.dr>0,
+   why:'预收账款为贷方科目，出现借方余额可能是应收性质。', suggest:'重分类至应收账款'},
+  {id:'R03', name:'应付借方余额', hit:r=>r.code.startsWith('2202')&&r.dr>0,
+   why:'应付账款出现借方余额，可能是预付性质或重复付款。', suggest:'重分类至预付账款'},
+  {id:'R04', name:'预付贷方余额', hit:r=>r.code.startsWith('1123')&&r.cr>0,
+   why:'预付账款出现贷方余额，可能是应付性质。', suggest:'重分类至应付账款'},
+  {id:'R05', name:'负数余额', hit:r=>r.dr<0||r.cr<0,
+   why:'余额出现负数，通常由红字冲销或错账造成。', suggest:'核实后红字冲销或补记'},
+  {id:'R06', name:'借贷同挂', hit:r=>r.dr>0&&r.cr>0,
+   why:'同一科目同时挂借贷双方余额，应抵消后列示。', suggest:'抵消后按净额列示'},
+  {id:'R07', name:'核算项目缺失', hit:r=>/(应收|应付|预收|预付)/.test(r.name)&&!r.aux,
+   why:'往来科目未按往来单位（核算项目）细分，不具备逐户清理条件。', suggest:'先按往来单位重分类，再逐户清理'},
+];
+function runRules(){
+  S.exceptions = [];
+  S.rows.forEach((r,idx)=>{
+    RULES.forEach(R=>{
+      if(R.hit(r)){
+        S.exceptions.push({id:R.id+'-'+idx, rule:R.id+' '+R.name, rowIndex:idx,
+          title:(r.code||'(无编码)')+' '+r.name+(r.aux?' · '+r.aux:''),
+          why:R.why, suggest:R.suggest, decision:'采纳建议', confirmed:false, note:''});
+      }
+    });
+  });
+  renderStat();
+}
+function renderCards(){
+  const box = document.getElementById('cards');
+  box.innerHTML = S.exceptions.map((e,i)=>`
+    <div class="card">
+      <div class="hdr">
+        <span class="rule">规则 ${e.rule}</span>
+        <span class="tag ${e.confirmed?'green':'amber'}">${e.confirmed?'已确认':'待确认'}</span>
+      </div>
+      <div class="title">${e.title}</div>
+      <div class="why">原因：${e.why}<br>建议：<b>${e.suggest}</b></div>
+      <div class="act">
+        <select onchange="S.exceptions[${i}].decision=this.value;renderCards()">
+          ${['采纳建议','改为：人工重分类','改为：计提','改为：冲销','忽略（仅记录）']
+            .map(o=>`<option ${e.decision===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </div>
+      <div class="act">
+        <input placeholder="备注（可选）" style="flex:1;border:1px solid var(--line);border-radius:6px;padding:6px"
+          value="${e.note}" onchange="S.exceptions[${i}].note=this.value">
+      </div>
+      <div class="act">
+        <label class="confirm">
+          <input type="checkbox" ${e.confirmed?'checked':''}
+            onchange="S.exceptions[${i}].confirmed=this.checked;renderCards();renderStat()">
+          我已人工核实，确认按上述方式处理
+        </label>
+      </div>
+    </div>`).join('') || '<div class="hint">没有识别到异常。可返回上一步修改数据，或直接进入下一步。</div>';
+  const n = S.exceptions.filter(e=>!e.confirmed).length;
+  document.getElementById('cp2-n').textContent = n;
+}
+function confirmStep2(){
+  const un = S.exceptions.filter(e=>!e.confirmed).length;
+  if(un && !confirm('还有 '+un+' 条异常未勾选确认。这些异常将<b>不会</b>进入凭证环节，确定继续？'.replace(/<[^>]+>/g,''))) return;
+  S.step2OK = true;
+  buildVouchers();
+  goStep(3);
+}
+
+/* =================== 步骤3：凭证（可改数，不平不放行） =================== */
+function buildVouchers(){
+  S.vouchers = [];
+  const confirmed = S.exceptions.filter(e=>e.confirmed && e.decision!=='忽略（仅记录）');
+  const groups = {};
+  confirmed.forEach(e=>{
+    const k = e.decision;
+    (groups[k] = groups[k] || []).push(e);
+  });
+  Object.entries(groups).forEach(([decision, list])=>{
+    const lines = [];
+    list.forEach(e=>{
+      const r = S.rows[e.rowIndex];
+      const amt = Math.abs((r.dr||0) - (r.cr||0)) || (r.dr||0) || (r.cr||0) || 0;
+      const acct = (r.code||'')+' '+r.name+(r.aux?' · '+r.aux:'');
+      if(decision.indexOf('计提')>=0){
+        lines.push({account:'损益类科目（费用）', dr:amt, cr:0});
+        lines.push({account:acct, dr:0, cr:amt});
+      }else if(decision.indexOf('冲销')>=0){
+        lines.push({account:acct, dr:amt, cr:0});
+        lines.push({account:'以前年度损益调整 / 对方科目', dr:0, cr:amt});
+      }else{
+        lines.push({account:acct, dr:amt, cr:0});
+        lines.push({account:'重分类对方科目', dr:0, cr:amt});
+      }
+    });
+    S.vouchers.push({summary:decision+'（'+list.length+' 项）', lines, confirmed:false});
+  });
+  renderVouchers();
+  renderStat();
+}
+function renderVouchers(){
+  const box = document.getElementById('vouchers');
+  box.innerHTML = S.vouchers.map((v,vi)=>{
+    const dr = v.lines.reduce((a,l)=>a+(+l.dr||0),0);
+    const cr = v.lines.reduce((a,l)=>a+(+l.cr||0),0);
+    const bal = Math.abs(dr-cr)<0.01;
+    return `
+    <div class="voucher">
+      <h3>凭证 ${vi+1} · ${v.summary}
+        <span class="tag ${bal?'green':'red'}">${bal?'借贷平衡':'借贷不平'}</span>
+        <span class="tag ${v.confirmed?'green':'amber'}">${v.confirmed?'已确认':'未确认'}</span>
+      </h3>
+      <table>
+        <thead><tr><th>摘要 / 科目</th><th style="width:120px">借方</th><th style="width:120px">贷方</th></tr></thead>
+        <tbody>
+          ${v.lines.map((l,li)=>`
+            <tr class="${(!l.dr&&!l.cr)?'row-bad':''}">
+              <td><input value="${l.account}" onchange="S.vouchers[${vi}].lines[${li}].account=this.value"></td>
+              <td><input class="num" type="number" value="${l.dr}" onchange="S.vouchers[${vi}].lines[${li}].dr=+this.value||0;renderVouchers()"></td>
+              <td><input class="num" type="number" value="${l.cr}" onchange="S.vouchers[${vi}].lines[${li}].cr=+this.value||0;renderVouchers()"></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="vtotal">
+        <span>借方合计：<b class="${bal?'good':'bad'}">${dr.toFixed(2)}</b></span>
+        <span>贷方合计：<b class="${bal?'good':'bad'}">${cr.toFixed(2)}</b></span>
+        <span>差额：<b class="${bal?'good':'bad'}">${(dr-cr).toFixed(2)}</b></span>
+        <label style="margin-left:auto;display:flex;align-items:center;gap:6px">
+          <input type="checkbox" ${v.confirmed?'checked':''}
+            onchange="S.vouchers[${vi}].confirmed=this.checked;renderVouchers()">
+          人工确认此凭证
+        </label>
+      </div>
+    </div>`;
+  }).join('') || '<div class="hint">没有需要生成的凭证——上一步没有勾选确认的异常处置。</div>';
+}
+function confirmStep3(){
+  const allBal = S.vouchers.every(v=>Math.abs(v.lines.reduce((a,l)=>a+(+l.dr||0),0)-v.lines.reduce((a,l)=>a+(+l.cr||0),0))<0.01);
+  if(S.vouchers.length && !allBal){ alert('存在借贷不平的凭证，请先修正金额。'); return; }
+  S.step3OK = true;
+  renderQC();
+  goStep(4);
+}
+
+/* =================== 步骤4：质检 + 导出 =================== */
+const QC_AUTO = [
+  {k:'qc1', t:'借贷平衡检查', d:'所有凭证借方合计 = 贷方合计'},
+  {k:'qc2', t:'科目完整性检查', d:'每行分录均有科目名称，无空行'},
+  {k:'qc3', t:'异常处置闭环检查', d:'每条异常均已人工勾选确认（含明确忽略）'},
+];
+const QC_MANUAL = [
+  {k:'qc4', t:'凭证摘要复核', d:'复核人确认摘要表述与业务实质一致'},
+  {k:'qc5', t:'金额与依据复核', d:'复核人确认金额计算正确、处理依据充分'},
+];
+function qcValue(k){
+  if(k==='qc1') return S.vouchers.every(v=>Math.abs(v.lines.reduce((a,l)=>a+(+l.dr||0),0)-v.lines.reduce((a,l)=>a+(+l.cr||0),0))<0.01);
+  if(k==='qc2') return S.vouchers.every(v=>v.lines.every(l=>String(l.account).trim()));
+  if(k==='qc3') return S.exceptions.every(e=>e.confirmed);
+  return !!S.qc[k];
+}
+function renderQC(){
+  const box = document.getElementById('qc-list');
+  box.innerHTML =
+    QC_AUTO.map(q=>{
+      const ok = qcValue(q.k);
+      return `<div class="qc-item ${ok?'row-ok':''}">
+        <span class="tag ${ok?'green':'red'}">${ok?'自动通过':'未通过'}</span>
+        <div class="qt"><b>${q.t}</b><span>${q.d}</span></div>
+      </div>`;
+    }).join('') +
+    QC_MANUAL.map(q=>{
+      const ok = qcValue(q.k);
+      return `<div class="qc-item ${ok?'row-ok':''}">
+        <label class="confirm"><input type="checkbox" ${ok?'checked':''}
+          onchange="S.qc['${q.k}']=this.checked;renderQC();renderStat()"></label>
+        <div class="qt"><b>${q.t}</b><span>${q.d}</span></div>
+      </div>`;
+    }).join('');
+  const all = [...QC_AUTO,...QC_MANUAL].every(q=>qcValue(q.k));
+  const btn = document.getElementById('export-btn');
+  btn.disabled = !all;
+  btn.textContent = all ? '✅ 导出归档包（JSON）' : '🔒 全部质检通过后导出';
+}
+
+/* =================== 导出 / 备份 / 清空 =================== */
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type:type||'text/plain'}));
+  a.download = name; a.click();
+}
+function exportCSV(){
+  const rows = [['凭证','摘要/科目','借方','贷方']];
+  S.vouchers.forEach((v,i)=>v.lines.forEach(l=>rows.push([i+1,l.account,l.dr,l.cr])));
+  download('清账凭证.csv', '\ufeff'+rows.map(r=>r.join(',')).join('\n'), 'text/csv');
+}
+function exportJSON(){
+  download('清账工作台-备份.json', JSON.stringify(S,null,2), 'application/json');
+  alert('已导出 JSON 备份（含数据、异常处置、凭证、质检状态）。可随时交给我恢复。');
+}
+function clearAll(){
+  if(!confirm('将清空本页所有数据（建议先点「导出备份」）。确定清空？')) return;
+  S.rows=[];S.exceptions=[];S.vouchers=[];S.qc={};S.step1OK=S.step2OK=S.step3OK=false;
+  renderRows();renderCards();renderVouchers();renderQC();goStep(1);
+}
+
+/* =================== 示例数据 =================== */
+function loadDemo(){
+  if(S.rows.length && !confirm('将覆盖当前数据，继续？')) return;
+  S.rows = [
+    {code:'1122',name:'应收账款',aux:'珠海斗门项目·A公司',dr:120000,cr:0},
+    {code:'1122',name:'应收账款',aux:'',dr:0,cr:56000},
+    {code:'2203',name:'预收账款',aux:'白藤湖项目·业主',dr:30000,cr:0},
+    {code:'2202',name:'应付账款',aux:'B供应商',dr:8000,cr:0},
+    {code:'1123',name:'预付账款',aux:'C供应商',dr:0,cr:22000},
+    {code:'2241',name:'其他应付款',aux:'其他明细科目',dr:-5000,cr:0},
+    {code:'6001',name:'主营业务收入',aux:'',dr:0,cr:350000},
+    {code:'1122',name:'应收账款',aux:'同房间挂账·D客户',dr:45000,cr:45000},
+  ];
+  renderRows();
+  alert('示例数据已载入（8 行，含各种典型异常）。点击下方按钮进入识别。');
+}
+
+/* 初始化 */
+renderRows(); renderCards(); renderVouchers(); renderQC();
+</script>
+</body>
+</html>
