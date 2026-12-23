@@ -109,6 +109,12 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
     <div class="sub" style="margin-top:6px">支持金蝶导出的科目余额表原表（17 列格式）· 读取在本机完成，文件不上传</div>
     <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
   </div>
+  <div id="drop2" style="border:2px dashed #d8b26a;border-radius:10px;padding:12px;text-align:center;background:#fdf8ee;cursor:pointer;margin-top:10px">
+    <div style="font-size:13.5px;font-weight:600">🗂 可选：导入《数据底稿》基础资料（18 表字典）</div>
+    <div class="sub" style="margin-top:4px">导入后自动完成：方向异常查表判定 · 重分类对方科目带出 · 凭证核算项目编码自动填 · 匹配率统计（同样本地解析，不上传）</div>
+    <input type="file" id="file2" accept=".xlsx,.xls" hidden>
+    <div id="masterStat" class="sub" style="margin-top:6px"></div>
+  </div>
   <div style="margin:12px 0 6px;display:flex;align-items:center;gap:10px">
     <div style="flex:1;height:1px;background:#dde4ec"></div>
     <span class="sub">或者粘贴表格文本</span>
@@ -229,9 +235,18 @@ const RULES = [
   {id:'R01', on:true, name:'畸小值尾差清理', src:'月结清账 · 畸小值口径',
    test:r=>{const net=Math.abs((r.endDr||0)-(r.endCr||0));return net>0&&net<getTH();},
    why:'期末净额极小的尾差明细（低于阈值），按畸小值处理。', suggest:'同方向红字清理，转入营业外收支'},
-  {id:'R02', on:true, name:'往来方向异常', src:'准则通则 · 重分类',
-   test:r=>(/应收账款/.test(r.name)&&r.endCr>0)||(/预收/.test(r.name)&&r.endDr>0)||(/应付账款/.test(r.name)&&r.endDr>0)||(/预付/.test(r.name)&&r.endCr>0),
-   why:'往来科目余额方向与常规核算方向不符，性质错配或串户。', suggest:'重分类调整（应收↔预收、应付↔预付）'},
+  {id:'R02', on:true, name:'方向异常（查表判定）', src:'会计科目映射 · 余额方向 + 科目映射表',
+   test:r=>{
+     if(M.loaded){
+       const dir = M.acctDir[r.code];
+       if(dir==='借') return r.endCr>0;
+       if(dir==='贷') return r.endDr>0;
+       return false;
+     }
+     return (/应收账款/.test(r.name)&&r.endCr>0)||(/预收/.test(r.name)&&r.endDr>0)||(/应付账款/.test(r.name)&&r.endDr>0)||(/预付/.test(r.name)&&r.endCr>0);
+   },
+   why:'期末余额方向与《会计科目映射》登记的余额方向不符。', 
+   suggest: r=>M.remap[r.code]?('按《科目映射表》重分类至 '+M.remap[r.code]):'重分类调整（对方科目由人工指定）'},
   {id:'R03', on:true, name:'借贷同挂需抵消', src:'列示规范',
    test:r=>r.endDr>0&&r.endCr>0&&!/代收业主/.test(r.name),
    why:'同一科目同时挂借贷双方余额，应抵消后按净额列示。', suggest:'抵消后净额列示'},
@@ -342,7 +357,7 @@ function runRules(){
         const needAge = r.age==null && /账龄|到期|超/.test(R.why);
         S.hits.push({rule:R.id+' '+R.name, src:R.src, row:idx,
           title:(r.code||'(无编码)')+' '+r.name+(r.aux?' · '+r.aux:''),
-          why:R.why, suggest:R.suggest,
+          why:R.why, suggest:(typeof R.suggest==='function'?R.suggest(r):R.suggest),
           decision:(R.id==='R10')?'仅列示备查':'采纳建议', confirmed:false, note:''});
       }
     });
@@ -401,8 +416,9 @@ function buildVouchers(){
         lines.push({account:'费用/成本科目', dr:amt, cr:0});
         lines.push({account:acct, dr:0, cr:amt});
       }else if(dec==='重分类调整'){
+        const target = M.remap[r.code] || '重分类转入科目（人工指定）';
         lines.push({account:acct+'（转出）', dr:amt, cr:0});
-        lines.push({account:'重分类转入科目（应收↔预收/应付↔预付）', dr:0, cr:amt});
+        lines.push({account:target, dr:0, cr:amt});
       }else{
         lines.push({account:acct, dr:amt, cr:0});
         lines.push({account:'清理对方科目', dr:0, cr:amt});
@@ -511,10 +527,11 @@ function exportCSV(){
       row[32]=v.summary;
       // 核算项目1=工程项目 / 2=供应商 / 3=合同（有则填，无则留空）
       if(aux){
-        const parts = aux.split(/\s*[|｜]\s*/);
-        if(parts[0]){ row[33]='工程项目'; row[34]=''; row[35]=parts[0]; }
-        if(parts[1]){ row[36]='供应商'; row[37]=''; row[38]=parts[1]; }
-        if(parts[2]){ row[39]='合同'; row[40]=''; row[41]=parts[2]; }
+        const L = linkAux(aux);
+        const raw = aux.split(/\s*[|｜]\s*/);
+        row[33]='工程项目'; row[34]=L.proj; row[35]=L.projName || raw[0] || '';
+        row[36]='供应商'; row[37]=L.sup; row[38]=L.supName || raw[1] || '';
+        row[39]='合同'; row[40]=L.ct; row[41]=L.ctName || raw[2] || '';
       }
       row[66]=P.date;
       aoa.push(row);
@@ -629,6 +646,89 @@ function readExcel(file){
     }
   };
   fr.readAsArrayBuffer(file);
+}
+
+/* ---------- 基础资料（数据底稿 18 表）本地解析 ---------- */
+const M = {proj:{}, sup:{}, contract:{}, acctDir:{}, remap:{}, loaded:false};
+const drop2 = document.getElementById('drop2');
+const file2 = document.getElementById('file2');
+drop2.onclick = ()=>file2.click();
+drop2.addEventListener('dragover', e=>{e.preventDefault();drop2.style.borderColor='#b8860b'});
+drop2.addEventListener('dragleave', ()=>drop2.style.borderColor='#d8b26a');
+drop2.addEventListener('drop', e=>{e.preventDefault(); if(e.dataTransfer.files[0]) readMaster(e.dataTransfer.files[0]);});
+file2.onchange = ()=>{ if(file2.files[0]) readMaster(file2.files[0]); };
+
+function readMaster(file){
+  const fr = new FileReader();
+  fr.onload = e=>{
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      const get = name => {
+        const sn = wb.SheetNames.find(s=>s.includes(name));
+        return sn ? XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:''}) : [];
+      };
+      // 公司项目编码：名称→长编码
+      get('公司项目编码').slice(1).forEach(r=>{
+        const name = String(r[5]||r[3]||'').trim();
+        const code = String(r[4]||r[2]||'').trim();
+        if(name) M.proj[name] = code;
+      });
+      // 供应商编码：名称→编码
+      get('供应商编码').slice(1).forEach(r=>{
+        const name = String(r[0]||'').trim(), code = String(r[1]||'').trim();
+        if(name) M.sup[name] = code;
+      });
+      // 合同编码：名称→编码
+      get('合同编码').slice(1).forEach(r=>{
+        const name = String(r[0]||'').trim(), code = String(r[1]||'').trim();
+        if(name) M.contract[name] = code;
+      });
+      // 会计科目映射：科目编码→余额方向（借/贷）
+      get('会计科目映射').slice(1).forEach(r=>{
+        const code = String(r[0]||'').trim(), dir = String(r[5]||'').trim();
+        if(code && dir) M.acctDir[code] = dir;
+      });
+      // 科目映射表：源→目标（重分类）
+      get('科目映射表').slice(1).forEach(r=>{
+        const s = String(r[0]||'').trim(), t = String(r[1]||'').trim();
+        if(s && t) M.remap[s] = t;
+      });
+      M.loaded = true;
+      const n = (o)=>Object.keys(o).length;
+      document.getElementById('masterStat').innerHTML =
+        '✅ 已载入：项目 <b>'+n(M.proj)+'</b> · 供应商 <b>'+n(M.sup)+'</b> · 合同 <b>'+n(M.contract)+
+        '</b> · 科目方向 <b>'+n(M.acctDir)+'</b> · 重分类映射 <b>'+n(M.remap)+'</b>';
+      runRules(); renderCards();
+      alert('基础资料已载入，规则判定与凭证关联已升级。');
+    }catch(err){ alert('底稿解析失败：'+err.message); }
+  };
+  fr.readAsArrayBuffer(file);
+}
+// 智能关联：从核算项目文本中识别 项目/供应商/合同
+function linkAux(aux){
+  const out = {proj:'', projName:'', sup:'', supName:'', ct:'', ctName:''};
+  if(!aux) return out;
+  const parts = String(aux).split(/[|｜·・]/).map(s=>s.trim()).filter(Boolean);
+  const all = [...parts, aux];
+  for(const t of all){
+    for(const [name, code] of Object.entries(M.proj)){
+      if(t.includes(name) || name.includes(t)){ out.proj=code; out.projName=name; break; }
+    }
+    if(out.proj) break;
+  }
+  for(const t of all){
+    for(const [name, code] of Object.entries(M.sup)){
+      if(t.includes(name) || name.includes(t)){ out.sup=code; out.supName=name; break; }
+    }
+    if(out.sup) break;
+  }
+  for(const t of all){
+    for(const [name, code] of Object.entries(M.contract)){
+      if(t.includes(name) || name.includes(t)){ out.ct=code; out.ctName=name; break; }
+    }
+    if(out.ct) break;
+  }
+  return out;
 }
 
 renderRows(); renderSwitches(); renderCards(); renderVouchers(); renderQC();
