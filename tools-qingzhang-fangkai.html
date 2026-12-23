@@ -162,6 +162,12 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
     <div class="sub" style="margin-top:8px">💡 不需要账龄：默认规则全部由<b>期末余额与方向</b>直接判定；带"（扩展）"的规则需账龄，默认关闭。</div>
   </div>
   <div class="checkpoint" id="cp2">待确认：<b id="cp2n">0</b> 条提示。</div>
+  <div style="display:flex;gap:10px;margin-bottom:12px">
+    <button class="btn primary" onclick="batchConfirm(true)">✓ 批量确认全部命中项</button>
+    <button class="btn" onclick="batchConfirm(false)">全部取消确认</button>
+    <button class="btn" onclick="batchConfirmRule()">只批量确认「畸小值」类…</button>
+  </div>
+  <div class="sub" style="margin:-4px 0 12px">💡 逐条勾选是精细模式；批量确认后仍可逐条改处置方式——确认只影响"是否进入凭证"，不会改动您的余额表数据。</div>
   <div class="cards" id="cards"></div>
   <div class="footer-bar">
     <button class="btn" onclick="goStep(1)">← 返回上一步</button>
@@ -389,6 +395,19 @@ function renderCards(){
       </label></div>
     </div>`).join('') || '<div class="hint">当前规则未命中任何项目。可调整规则开关或返回修改数据。</div>';
   document.getElementById('cp2n').textContent = S.hits.filter(h=>!h.confirmed).length;
+}
+function batchConfirm(all){
+  if(all && !confirm('确认将 '+S.hits.length+' 条命中项全部标记为"已核实确认"？（仍可逐条取消）')) return;
+  S.hits.forEach(h=>h.confirmed = all);
+  renderCards(); stat();
+}
+function batchConfirmRule(){
+  const kw = prompt('按规则关键字批量确认（如：畸小值 / 方向 / 负数）：', '畸小值');
+  if(!kw) return;
+  let n = 0;
+  S.hits.forEach(h=>{ if(h.rule.includes(kw)){ h.confirmed = true; n++; } });
+  renderCards(); stat();
+  alert('已批量确认「'+kw+'」类 '+n+' 条。');
 }
 function confirmStep2(){
   const un = S.hits.filter(h=>!h.confirmed).length;
