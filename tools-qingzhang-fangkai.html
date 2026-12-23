@@ -419,31 +419,47 @@ function confirmStep2(){
 function buildVouchers(){
   S.vouchers = [];
   const act = S.hits.filter(h=>h.confirmed && !['仅列示备查','经核实无须处理'].includes(h.decision));
+  // 按规则分组：一种检查项=一张凭证（摘要=业务口径）
+  const SUM = {
+    'R00':'往来账龄待补充核实','R01':'畸小值尾差清理','R02':'往来方向异常重分类',
+    'R03':'借贷同挂抵消清理','R04':'代收业主款双向清理','R05':'往来负数余额清理',
+    'R06':'往来补挂辅助清理','R07':'综合类辅助备查','R08':'应收账龄超期清理',
+    'R09':'押金保证金超期清理','R10':'其他款项超期清理'
+  };
   const g = {};
-  act.forEach(h=>(g[h.decision]=g[h.decision]||[]).push(h));
-  Object.entries(g).forEach(([dec,list])=>{
+  act.forEach(h=>{
+    const rid = h.rule.split(' ')[0];
+    (g[rid] = g[rid] || []).push(h);
+  });
+  Object.entries(g).forEach(([rid, list])=>{
+    const summary = SUM[rid] || ('清账调整'+rid);
     const lines = [];
     list.forEach(h=>{
       const r = S.rows[h.row];
       const acct = (r.code||'')+' '+r.name+(r.aux?' · '+r.aux:'');
       const amt = Math.abs((r.endDr||0)-(r.endCr||0)) || (r.endDr||0) || (r.endCr||0) || 0;
-      if(dec==='清理转出'){
-        // 红字原则：同方向负数冲减，不虚增发生额
-        lines.push({account:acct+'（红字冲减）', dr:-(r.endCr>0?amt:0), cr:-(r.endDr>0?amt:0)});
-        lines.push({account:'清理对方科目 / 银行存款', dr:(r.endCr>0?amt:0), cr:(r.endDr>0?amt:0)});
+      const dec = h.decision;
+      if(dec==='清理转出' || rid==='R01' || rid==='R05'){
+        // 畸小值/负数：红字原则，转营业外收支
+        const toExpense = (r.endDr||0) >= (r.endCr||0);
+        lines.push({account:acct+'（红字冲减）', dr:toExpense?-amt:0, cr:toExpense?0:-amt});
+        lines.push({account: toExpense?'营业外支出':'营业外收入', dr:toExpense?amt:0, cr:toExpense?0:amt});
       }else if(dec==='计提/冲销'){
         lines.push({account:'费用/成本科目', dr:amt, cr:0});
         lines.push({account:acct, dr:0, cr:amt});
-      }else if(dec==='重分类调整'){
-        const target = M.remap[r.code] || '重分类转入科目（人工指定）';
+      }else if(dec==='重分类调整' || rid==='R02'){
+        const target = (M.remap && M.remap[r.code]) || '重分类转入科目（人工指定）';
         lines.push({account:acct+'（转出）', dr:amt, cr:0});
         lines.push({account:target, dr:0, cr:amt});
+      }else if(rid==='R04'){
+        lines.push({account:acct+'（红字冲减）', dr:0, cr:-amt});
+        lines.push({account:'代收业主款对冲清理', dr:0, cr:amt});
       }else{
         lines.push({account:acct, dr:amt, cr:0});
         lines.push({account:'清理对方科目', dr:0, cr:amt});
       }
     });
-    S.vouchers.push({summary:dec+'（'+list.length+' 项）', lines, confirmed:false});
+    S.vouchers.push({summary, lines, confirmed:false});
   });
   renderVouchers(); stat();
 }
@@ -545,10 +561,13 @@ function exportCSV(){
       row[21]='False'; row[23]='False'; row[24]=seqId; row[27]=0;
       row[32]=v.summary;
       // 核算项目1=工程项目 / 2=供应商 / 3=合同（有则填，无则留空）
+      // 核算项目1=工程项目：默认按「公司参数」带出公司所属项目（与真实模板一致）
+      const pj = findProjByCompany(P.company);
+      row[33]='工程项目'; row[34]=pj.code; row[35]=pj.name;
       if(aux){
         const L = linkAux(aux);
         const raw = aux.split(/\s*[|｜]\s*/);
-        row[33]='工程项目'; row[34]=L.proj; row[35]=L.projName || raw[0] || '';
+        if(L.proj){ row[34]=L.proj; row[35]=L.projName; }
         row[36]='供应商'; row[37]=L.sup; row[38]=L.supName || raw[1] || '';
         row[39]='合同'; row[40]=L.ct; row[41]=L.ctName || raw[2] || '';
       }
@@ -565,6 +584,14 @@ function exportCSV(){
   alert('✅ 已按《合并凭证导入模板》真实格式导出（67 列 + 现金流量表）。可在步骤 2 顶部参数区先填公司/日期/凭证号。');
 }
 // ===== 导出参数（公司/日期/期间/凭证号） =====
+function findProjByCompany(company){
+  // 从内置项目字典找"公司编码_..."开头的项目长编码
+  for(const [name, code] of Object.entries(M.proj)){
+    if(String(code).startsWith(company)) return {code, name};
+  }
+  // 兜底：公司编码本身+参数区项目名
+  return {code: company + '_B80_G01.', name: ''};
+}
 function getParams(){
   const g = id => (document.getElementById(id)||{}).value || '';
   return {
