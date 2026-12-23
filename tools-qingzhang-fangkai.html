@@ -138,6 +138,14 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
   </div>
   <div style="background:#f6f8fa;border-radius:10px;padding:13px;margin-bottom:14px">
     <div style="font-size:12.5px;color:var(--mid);margin-bottom:8px"><b>规则开关</b>（可按本期检查范围勾选）</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:12.5px">
+      <b>凭证参数：</b>
+      公司<input id="pCompany" value="594PTEJ22" style="width:110px;border:1px solid var(--line);border-radius:6px;padding:5px">
+      记账日期<input id="pDate" value="2026-12-31" style="width:120px;border:1px solid var(--line);border-radius:6px;padding:5px">
+      期间<input id="pPeriod" value="12" style="width:56px;border:1px solid var(--line);border-radius:6px;padding:5px">
+      凭证号<input id="pVno" value="记0999" style="width:86px;border:1px solid var(--line);border-radius:6px;padding:5px">
+      <span class="sub">导出的凭证导入表按此填写</span>
+    </div>
     <div id="switches" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
     <div style="margin-top:10px;display:flex;align-items:center;gap:10px;font-size:12.5px">
       <b>畸小值阈值：</b>
@@ -480,15 +488,55 @@ function dl(name, text, type){
 }
 function exportCSV(){
   if(!window.XLSX){ alert('Excel 组件未加载'); return; }
-  // 凭证导入表
-  const aoa = [['凭证日期','凭证字','摘要','科目代码','科目名称','核算项目','借方','贷方']];
-  S.vouchers.forEach(v=>v.lines.forEach(l=>{
-    const m = String(l.account).match(/^(\S+)\s+([^·]+)(?:\s*·\s*(.+))?$/);
-    aoa.push(['2026-12-31','记',v.summary, m?m[1]:'', (m?m[2]:l.account).trim(), m&&m[3]?m[3]:'', l.dr||0, l.cr||0]);
-  }));
-  const wb1 = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb1, XLSX.utils.aoa_to_sheet(aoa), '凭证导入');
-  XLSX.writeFile(wb1, '清账凭证导入表.xlsx');
+  // ===== 完全对齐《合并凭证导入模板》67 列真实格式 =====
+  const HEAD = ['公司','记账日期','业务日期','会计期间','凭证类型','凭证号','分录号','摘要','科目','币种','汇率','方向','原币金额','数量','单价','借方金额','贷方金额','制单人','过账人','审核人','附件数量','过账标记','机制凭证模块','删除标记','凭证序号','单位','参考信息','是否有现金流量','现金流量标记','业务编号','结算方式','结算号','辅助账摘要','核算项目1','编码1','名称1','核算项目2','编码2','名称2','核算项目3','编码3','名称3','核算项目4','编码4','名称4','核算项目5','编码5','名称5','核算项目6','编码6','名称6','核算项目7','编码7','名称7','核算项目8','编码8','名称8','发票号','换票证号','客户','费用类别','收款人','物料','财务组织','供应商','辅助账业务日期','到期日'];
+  const P = getParams();            // 公司/日期/期间/凭证号等参数
+  const aoa = [HEAD];
+  const seqId = Date.now() + '--0';
+  S.vouchers.forEach((v,vi)=>{
+    let sub = 0;
+    v.lines.forEach(l=>{
+      // 从"科目代码 名称 · 核算项目"中拆出科目与辅助
+      const m = String(l.account).match(/^(\S+)\s+([^·]+?)(?:\s*·\s*(.+))?$/);
+      const code = m ? m[1] : '';
+      const aux = m && m[3] ? m[3] : '';
+      const dr = +l.dr||0, cr = +l.cr||0;
+      sub++;
+      const row = new Array(67).fill('');
+      row[0]=P.company; row[1]=P.date; row[2]=P.date; row[3]=P.period;
+      row[4]='记'; row[5]=P.voucherNo; row[6]=vi+1; row[7]=v.summary;
+      row[8]=code; row[9]='BB01'; row[10]=1; row[11]=0;
+      row[12]=(dr||cr); row[15]=dr; row[16]=cr;
+      row[21]='False'; row[23]='False'; row[24]=seqId; row[27]=0;
+      row[32]=v.summary;
+      // 核算项目1=工程项目 / 2=供应商 / 3=合同（有则填，无则留空）
+      if(aux){
+        const parts = aux.split(/\s*[|｜]\s*/);
+        if(parts[0]){ row[33]='工程项目'; row[34]=''; row[35]=parts[0]; }
+        if(parts[1]){ row[36]='供应商'; row[37]=''; row[38]=parts[1]; }
+        if(parts[2]){ row[39]='合同'; row[40]=''; row[41]=parts[2]; }
+      }
+      row[66]=P.date;
+      aoa.push(row);
+    });
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '凭证');
+  // 现金流量表：保留模板 40 列表头（清理凭证一般无现金流量，留空可导）
+  const CF = ['公司','记账日期','会计期间','凭证类型','凭证号','币种','分录号','对方分录号','主表信息','附表信息','原币','本位币','报告币','主表金额系数','附表金额系数','性质','核算项目1','编码1','名称1','核算项目2','编码2','名称2','核算项目3','编码3','名称3','核算项目4','编码4','名称4','核算项目5','编码5','名称5','核算项目6','编码6','名称6','核算项目7','编码7','名称7','核算项目8','编码8','名称8'];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([CF]), '现金流量');
+  XLSX.writeFile(wb, '合并凭证导入模板_清账_房开.xlsx');
+  alert('✅ 已按《合并凭证导入模板》真实格式导出（67 列 + 现金流量表）。可在步骤 2 顶部参数区先填公司/日期/凭证号。');
+}
+// ===== 导出参数（公司/日期/期间/凭证号） =====
+function getParams(){
+  const g = id => (document.getElementById(id)||{}).value || '';
+  return {
+    company: g('pCompany') || '594PTEJ22',
+    date: g('pDate') || '2026-12-31',
+    period: g('pPeriod') || '12',
+    voucherNo: g('pVno') || '记0999'
+  };
 }
 function exportAttach(){
   if(!window.XLSX){ alert('Excel 组件未加载'); return; }
