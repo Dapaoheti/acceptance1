@@ -139,6 +139,13 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
   <div style="background:#f6f8fa;border-radius:10px;padding:13px;margin-bottom:14px">
     <div style="font-size:12.5px;color:var(--mid);margin-bottom:8px"><b>规则开关</b>（可按本期检查范围勾选）</div>
     <div id="switches" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
+    <div style="margin-top:10px;display:flex;align-items:center;gap:10px;font-size:12.5px">
+      <b>畸小值阈值：</b>
+      <input id="thInput" type="number" value="1" step="0.01" style="width:80px;border:1px solid var(--line);border-radius:6px;padding:5px"
+        onchange="runRules();renderCards()">
+      <span class="sub">元（期末净额低于该值按畸小值清理，默认 1 元，原版为 0.07 元）</span>
+    </div>
+    <div class="sub" style="margin-top:8px">💡 不需要账龄：默认规则全部由<b>期末余额与方向</b>直接判定；带"（扩展）"的规则需账龄，默认关闭。</div>
   </div>
   <div class="checkpoint" id="cp2">待确认：<b id="cp2n">0</b> 条提示。</div>
   <div class="cards" id="cards"></div>
@@ -169,7 +176,8 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
   <div id="qc"></div>
   <div class="footer-bar">
     <button class="btn" onclick="goStep(3)">← 返回上一步</button>
-    <button class="btn" onclick="exportCSV()">导出凭证 CSV</button>
+    <button class="btn" onclick="exportCSV()">导出凭证导入表(.xlsx)</button>
+    <button class="btn" onclick="exportAttach()">导出附件包(.xlsx)</button>
     <button class="btn primary" id="exportBtn" disabled>🔒 质检全通过后导出</button>
   </div>
 </div>
@@ -210,49 +218,41 @@ const S = { rows:[], hits:[], vouchers:[], qc:{}, on:{} };
 
 /* ---------- 规则表（每条注明规范出处） ---------- */
 const RULES = [
-  {id:'R00', on:true, name:'账龄待补充', src:'数据完备性检查',
-   test:r=>r.age==null&&/(应收|应付|预收|预付|其他应收|其他应付|押金|保证金|借款|往来)/.test(r.name)&&(r.endDr>0||r.endCr>0),
-   why:'往来类科目余额表不含账龄信息，账龄类规则（R01~R05）需要账龄才能判定。', suggest:'补充账龄后重新确认（本页第 1 步表格「账龄」列）'},
-  {id:'R01', on:true, name:'应收账款到期未收回', src:'规范 11.2.2-4-(1)-①',
-   test:r=>/应收账款/.test(r.name)&&r.endDr>0&&(r.age||0)>=1,
-   why:'规范要求：已到期的应收账款原则上应在年末前追回。', suggest:'年末前追回；确实无法收回的转坏账计提程序'},
-  {id:'R02', on:true, name:'应付押金保证金超期', src:'规范 11.2.2-4-(1)-②',
-   test:r=>/押金|保证金/.test(r.name)&&/应付|其他应付/.test(r.name)&&(r.age||0)>=2,
-   why:'规范要求：到期日超过两年以上的应付押金保证金，原则上应全部清理。', suggest:'全部清理退还；核实对方后结转'},
-  {id:'R03', on:true, name:'应收押金保证金到期', src:'规范 11.2.2-4-(1)-②',
-   test:r=>/押金|保证金/.test(r.name)&&/应收|其他应收/.test(r.name)&&(r.age||0)>=1,
-   why:'规范要求：已到期的应收押金保证金原则上应在年末前追回。', suggest:'年末前追回或转费用'},
-  {id:'R04', on:true, name:'代垫水电费待清理', src:'规范 11.2.2-4-(1)-③',
-   test:r=>/代垫水电/.test(r.name)&&r.endDr>0,
-   why:'规范要求：已竣工项目的应收代垫水电费应与供应商核对并从未付工程款中扣除；确实无法收回的转入成本费用。', suggest:'核对后抵扣工程款/转成本费用'},
-  {id:'R05', on:true, name:'其他款项账龄超两年', src:'规范 11.2.2-4-(1)-④',
-   test:r=>/其他应收|其他应付/.test(r.name)&&(r.age||0)>=2&&!/押金|保证金|代垫水电|代收业主/.test(r.name),
-   why:'规范要求：其他款项账龄两年以上原则上应全部清理，不能清理需详细说明原因。', suggest:'清理，或登记原因说明备查'},
-  {id:'R06', on:true, name:'个人借款年末清理', src:'规范 11.2.2-4-(1)-⑤',
-   test:r=>/备用金|个人借款|员工借款/.test(r.name)&&(r.endDr>0||r.endCr>0),
-   why:'规范要求：个人借款年末必须清理，超期未还按《财务工作标准》处理。', suggest:'年末前归还或核销'},
-  {id:'R07', on:true, name:'内部往来挂账清理', src:'规范 11.2.2-4-(2)-①',
-   test:r=>/内部往来/.test(r.name)&&/资金划款/.test(r.name)&&(r.endDr>0||r.endCr>0),
-   why:'规范要求：年度应将与控股子公司的往来调整为与集团本部/益悦的往来（统借统还及跨板块股东借款除外）。', suggest:'年末挂账清理，调整至指定主体'},
-  {id:'R08', on:true, name:'内部交易待结算', src:'规范 11.2.2-4-(2)-②',
-   test:r=>/内部往来/.test(r.name)&&/内部交易/.test(r.name)&&(r.endDr>0||r.endCr>0),
-   why:'规范要求：内部交易应于 12 月 20 日前实际付款结算。', suggest:'12/20 前付款结算'},
-  {id:'R09', on:true, name:'代垫划账待结算', src:'规范 11.2.2-4-(2)-④',
-   test:r=>/内部往来/.test(r.name)&&/代垫划账/.test(r.name)&&(r.endDr>0||r.endCr>0),
-   why:'规范要求：代垫划账 12 月 20 日前实际付款结算（代垫清理单模块）。', suggest:'通过代垫清理单付款结算'},
-  {id:'R10', on:true, name:'统借统贷（仅列示）', src:'规范 11.2.2-4-(2)-③',
-   test:r=>/统借/.test(r.name)&&(r.endDr>0||r.endCr>0),
-   why:'规范要求：统借统贷不清理。', suggest:'仅列示备查，不生成清理凭证'},
-  {id:'R11', on:true, name:'代收业主款双向挂账', src:'规范 5.3.3 财务关注事项',
-   test:r=>/代收业主款/.test(r.name)&&(r.endDr>0&&r.endCr>0),
-   why:'规范要求：批量代缴一般入账其他应收款-代收业主款，需定期与其他应付款-代收业主款清理。', suggest:'应收/应付对冲清理（同方向红字）'},
-  {id:'R12', on:true, name:'往来方向异常', src:'会计准则 · 重分类通则',
+  {id:'R01', on:true, name:'畸小值尾差清理', src:'月结清账 · 畸小值口径',
+   test:r=>{const net=Math.abs((r.endDr||0)-(r.endCr||0));return net>0&&net<getTH();},
+   why:'期末净额极小的尾差明细（低于阈值），按畸小值处理。', suggest:'同方向红字清理，转入营业外收支'},
+  {id:'R02', on:true, name:'往来方向异常', src:'准则通则 · 重分类',
    test:r=>(/应收账款/.test(r.name)&&r.endCr>0)||(/预收/.test(r.name)&&r.endDr>0)||(/应付账款/.test(r.name)&&r.endDr>0)||(/预付/.test(r.name)&&r.endCr>0),
-   why:'往来科目余额方向与常规核算方向不符，可能是性质错配或串户。', suggest:'重分类调整（应收↔预收、应付↔预付）'},
-  {id:'R13', on:true, name:'借贷同挂需抵消', src:'列示规范',
-   test:r=>r.endDr>0&&r.endCr>0&&!/代收业主款/.test(r.name),
+   why:'往来科目余额方向与常规核算方向不符，性质错配或串户。', suggest:'重分类调整（应收↔预收、应付↔预付）'},
+  {id:'R03', on:true, name:'借贷同挂需抵消', src:'列示规范',
+   test:r=>r.endDr>0&&r.endCr>0&&!/代收业主/.test(r.name),
    why:'同一科目同时挂借贷双方余额，应抵消后按净额列示。', suggest:'抵消后净额列示'},
+  {id:'R04', on:true, name:'代收业主款双向挂账', src:'规范 5.3.3 财务关注事项',
+   test:r=>/代收业主款/.test(r.name)&&(r.endDr>0&&r.endCr>0),
+   why:'其他应收-代收业主款与其他应付-代收业主款需定期清理。', suggest:'应收/应付对冲清理（同方向红字）'},
+  {id:'R05', on:true, name:'负数余额', src:'账务常规',
+   test:r=>r.endDr<0||r.endCr<0,
+   why:'余额出现负数（红字），通常由错账或未及时冲销造成。', suggest:'核实后红字冲销或补记'},
+  {id:'R06', on:true, name:'往来缺核算项目', src:'辅助核算规范',
+   test:r=>/(应收|应付|预收|预付|其他应收|其他应付)/.test(r.name)&&!(r.aux||'').trim(),
+   why:'往来科目未挂核算项目，不具备逐户清理条件。', suggest:'先按往来单位补挂辅助，再逐户清理'},
+  {id:'R07', on:true, name:'综合/其他类辅助', src:'清账口径 · 仅列示',
+   test:r=>/综合/.test(r.aux||'')||(/其他/.test(r.aux||'')&&/(应收|应付|往来)/.test(r.name)),
+   why:'辅助核算为"综合"或"其他"类兜底明细，不具备逐户清理条件。', suggest:'仅列示备查，不生成清理凭证'},
+  {id:'R08', on:false, name:'应收账龄超期（扩展）', src:'规范 11.2.2-4（需账龄）',
+   test:r=>/应收账款/.test(r.name)&&r.endDr>0&&(r.age||0)>=1,
+   why:'规范要求已到期应收账款年末前追回。', suggest:'年末前追回'},
+  {id:'R09', on:false, name:'押金保证金超期（扩展）', src:'规范 11.2.2-4（需账龄）',
+   test:r=>/押金|保证金/.test(r.name)&&(r.age||0)>=2,
+   why:'应付押金保证金到期超两年原则上全部清理。', suggest:'清理退还'},
+  {id:'R10', on:false, name:'其他款项超两年（扩展）', src:'规范 11.2.2-4（需账龄）',
+   test:r=>/其他应收|其他应付/.test(r.name)&&(r.age||0)>=2&&!/押金|保证金|代垫水电|代收业主/.test(r.name),
+   why:'其他款项账龄两年以上原则上全部清理。', suggest:'清理或登记原因说明'},
 ];
+function getTH(){
+  const el = document.getElementById('thInput');
+  return el ? (parseFloat(el.value)||1) : 1;
+}
 
 /* ---------- 步骤导航 ---------- */
 function goStep(n){
@@ -479,9 +479,32 @@ function dl(name, text, type){
   a.download = name; a.click();
 }
 function exportCSV(){
-  const rows = [['凭证','摘要/科目','借方','贷方']];
-  S.vouchers.forEach((v,i)=>v.lines.forEach(l=>rows.push([i+1,l.account,l.dr,l.cr])));
-  dl('清账凭证.csv','\ufeff'+rows.map(r=>r.join(',')).join('\n'),'text/csv');
+  if(!window.XLSX){ alert('Excel 组件未加载'); return; }
+  // 凭证导入表
+  const aoa = [['凭证日期','凭证字','摘要','科目代码','科目名称','核算项目','借方','贷方']];
+  S.vouchers.forEach(v=>v.lines.forEach(l=>{
+    const m = String(l.account).match(/^(\S+)\s+([^·]+)(?:\s*·\s*(.+))?$/);
+    aoa.push(['2026-12-31','记',v.summary, m?m[1]:'', (m?m[2]:l.account).trim(), m&&m[3]?m[3]:'', l.dr||0, l.cr||0]);
+  }));
+  const wb1 = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb1, XLSX.utils.aoa_to_sheet(aoa), '凭证导入');
+  XLSX.writeFile(wb1, '清账凭证导入表.xlsx');
+}
+function exportAttach(){
+  if(!window.XLSX){ alert('Excel 组件未加载'); return; }
+  const wb = XLSX.utils.book_new();
+  const a1 = [['序号','规则','科目','核算项目','原因分析','处置方式','确认状态','备注']];
+  S.hits.forEach((h,i)=>a1.push([i+1,h.rule,h.title,'',h.why,h.decision,h.confirmed?'已确认':'未确认',h.note]));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a1), '清理清单');
+  const a2 = [['序号','科目代码','科目名称','核算项目','期末借方','期末贷方','净额']];
+  S.rows.filter(r=>{const n=Math.abs((r.endDr||0)-(r.endCr||0));return n>0&&n<getTH()})
+    .forEach((r,i)=>a2.push([i+1,r.code,r.name,r.aux,r.endDr,r.endCr,((r.endDr||0)-(r.endCr||0)).toFixed(2)]));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a2), '畸小值清单');
+  const a3 = [['项目','内容'],['畸小值阈值','< '+getTH()+' 元'],['处理口径','同方向红字清理，转入营业外收支'],
+    ['红字原则','正负数同方向列示，不虚增发生额'],['规则来源','房开板块会计核算规范（2026年版）'],
+    ['生成时间', new Date().toLocaleString()]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a3), '参数与说明');
+  XLSX.writeFile(wb, '清账附件.xlsx');
 }
 function exportJSON(){
   dl('清账工作台-房开版-备份.json', JSON.stringify(S,null,2),'application/json');
