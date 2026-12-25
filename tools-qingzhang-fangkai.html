@@ -798,7 +798,7 @@ function readMaster(file){
       M.loaded = true;
       // 缓存到底稿本地存储：刷新不再重传
       try{
-        localStorage.setItem('qz_master', JSON.stringify({
+        localStorage.setItem('qz_master_v2', JSON.stringify({
           ts: Date.now(),
           proj:M.proj, projFull:M.projFull, sup:M.sup, contract:M.contract,
           dept:M.dept, feeSource:M.feeSource, taxItem:M.taxItem, eduType:M.eduType,
@@ -810,18 +810,23 @@ function readMaster(file){
       // ===== 底稿缓存自动恢复 =====
 (function(){
   try{
-    const cached = JSON.parse(localStorage.getItem('qz_master') || 'null');
-    if(cached && cached.acctDir){
+    // v2 缓存：必须带"公司编码关联"（projFull 每项含公司编码），否则视为旧缓存丢弃
+    const cached = JSON.parse(localStorage.getItem('qz_master_v2') || 'null');
+    const okFull = cached && cached.projFull &&
+      Object.values(cached.projFull).some(v=>v && String(v[1]||'').trim());
+    if(cached && cached.acctDir && okFull){
       ['proj','projFull','sup','contract','dept','feeSource','taxItem','eduType',
        'welfare','mgmtFee','travel','taxTransfer','remap','acctDir','auxType']
         .forEach(k=>{ if(cached[k]) Object.assign(M[k], cached[k]); });
       M._cachedAt = new Date(cached.ts).toLocaleString();
+    }else{
+      localStorage.removeItem('qz_master'); localStorage.removeItem('qz_master_v2');
     }
   }catch(e){}
 })();
 function clearMasterCache(){
   if(!confirm('清除已缓存的底稿？（下次需要重新上传）')) return;
-  localStorage.removeItem('qz_master');
+  localStorage.removeItem('qz_master'); localStorage.removeItem('qz_master_v2');
   location.reload();
 }
 document.getElementById('masterStat').innerHTML =
@@ -864,7 +869,7 @@ document.getElementById('masterStat').innerHTML =
   '✅ <b>标准已内置</b>：科目方向 <b>'+Object.keys(M.acctDir).length+'</b> · 辅助账类型 <b>'+Object.keys(M.auxType).length+
   '</b> · 项目 <b>'+Object.keys(M.proj).length+'</b> · 供应商 <b>'+Object.keys(M.sup).length+
   '</b> · 合同 <b>'+Object.keys(M.contract).length+'</b> · 重分类映射 <b>'+Object.keys(M.remap).length+
-  '</b>' + (M._cachedAt ? '　<span style="color:#16a34a">♻ 已从缓存恢复（'+M._cachedAt+'）</span>' : '　<span style="color:#b45309">（导入一次即缓存，刷新免重传）</span>') + '　<a href="#" onclick="clearMasterCache()" style="color:#dc2626">清除缓存</a>';
+  '</b>' + (M._cachedAt ? '　<span style="color:#16a34a">♻ 已从缓存恢复（'+M._cachedAt+'）</span>' : '　<span style="color:#dc2626">⚠ 请导入《数据底稿》一次——公司编码/供应商/合同反查需要它</span>') + '　<a href="#" onclick="clearMasterCache()" style="color:#dc2626">清除缓存</a>';
 /* ===== 辅助账类型 → 核算项目维度反查 ===== */
 const DIMMAP = {
   '项目':        {dicts:['proj','engProj'], label:'工程项目'},
