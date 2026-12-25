@@ -600,9 +600,10 @@ function exportCSV(){
 function findProjFull(name){
   if(!name) return null;
   const P2 = M.projFull || {};
-  if(P2[name]) return P2[name];
-  for(const [k, v] of Object.entries(P2)){
-    if(name.includes(k) || k.includes(name)) return v;
+  const t = String(name).trim();
+  if(P2[t]) return P2[t];                                   // F列项目名称精确命中
+  for(const [k, v] of Object.entries(P2)){                  // 兜底：长名称包含
+    if(k.length>=4 && (t.includes(k) || k.includes(t))) return v;
   }
   return null;
 }
@@ -895,15 +896,17 @@ function splitDims(code){
 }
 function matchDict(dict, text){
   if(!dict || !text) return null;
-  let best = null;
+  const t = String(text).trim();
+  if(dict[t]) return {code:String(dict[t]||''), name:t};          // 名称精确命中
   for(const [name, code] of Object.entries(dict)){
-    const c = String(code||''), n = String(name||'');
-    if(c && text.includes(c)){ if(!best || c.length>best.code.length) best={code:c, name:n}; }
+    if(String(code||'').trim() === t) return {code:String(code||''), name:String(name||'')}; // 编码精确命中
   }
-  if(best) return best;
+  let best = null;                                               // 兜底：长名称包含（≥4字才认）
   for(const [name, code] of Object.entries(dict)){
-    const n = String(name||'');
-    if(n.length>=2 && text.includes(n)){ if(!best || n.length>best.name.length) best={code:String(code||''), name:n}; }
+    const n = String(name||'').trim();
+    if(n.length>=4 && (t.includes(n) || n.includes(t))){
+      if(!best || n.length > best.name.length) best={code:String(code||''), name:n};
+    }
   }
   return best;
 }
@@ -912,10 +915,20 @@ function matchDict(dict, text){
 function resolveDims(code, auxArr){
   const dims = splitDims(code);
   const arr = Array.isArray(auxArr) ? auxArr : [];
+  const used = new Set();
   return dims.slice(0,8).map((dim, i)=>{
     const cfg = DIMMAP[dim] || {dicts:[], label:dim};
-    const cell = arr[i] || arr.find(a=>a.label && cfg.label.startsWith(a.label.replace('项目','工程项目'))) || {value:''};
-    const val = cell.value || '';
+    const want = cfg.label;                       // 工程项目/供应商/合同/部门...
+    // ① 优先按单元格标签对号入座（余额表 C列=工程项目、D列=供应商、E列=合同…）
+    let cell = null;
+    for(let j=0;j<arr.length;j++){
+      if(used.has(j)) continue;
+      const lab = (arr[j].label||'').replace('项目','工程项目');
+      if(lab && lab === want){ cell = arr[j]; used.add(j); break; }
+    }
+    // ② 位置兜底
+    if(!cell && arr[i] && !used.has(i)){ cell = arr[i]; used.add(i); }
+    const val = (cell && cell.value) ? String(cell.value).trim() : '';
     let hit = null;
     for(const d of (cfg.dicts||[])){ hit = matchDict(M[d], val); if(hit) break; }
     return {label: cfg.label, code: hit?hit.code:'', name: hit?hit.name:val};
