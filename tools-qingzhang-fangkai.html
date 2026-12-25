@@ -560,7 +560,7 @@ function exportCSV(){
       const row = new Array(67).fill('');
       row[0]=P.company; row[1]=P.date; row[2]=P.date; row[3]=P.period;
       row[4]='记'; row[5]=P.voucherNo; row[6]=vi+1; row[7]=v.summary;
-      row[8]=code; row[9]='BB01'; row[10]=1; row[11]=0;
+      row[8]=code; row[9]='BB01'; row[10]=1; row[11]=dr?1:0;   // 方向：1=借方 0=贷方
       row[12]=(dr||cr); row[13]=0; row[14]=0; row[15]=dr; row[16]=cr;
       row[21]='False'; row[23]='False'; row[24]=seqId; row[27]=0;
       row[32]=v.summary;
