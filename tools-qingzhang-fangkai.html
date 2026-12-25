@@ -239,7 +239,7 @@ const S = { rows:[], hits:[], vouchers:[], qc:{}, on:{} };
 /* ---------- 规则表（每条注明规范出处） ---------- */
 const RULES = [
   {id:'R01', on:true, name:'畸小值尾差清理', src:'月结清账 · 畸小值口径',
-   test:r=>{const net=Math.abs((r.endDr||0)-(r.endCr||0));return net>0&&net<getTH();},
+   test:r=>{const net=Math.abs((r.endDr||0)-(r.endCr||0));return net>0&&net<getTH()&&!/^(6301|6711)/.test(r.code)&&!/营业外/.test(r.name);},
    why:'期末净额极小的尾差明细（低于阈值），按畸小值处理。', suggest:'同方向红字清理，转入营业外收支'},
   {id:'R02', on:true, name:'方向异常（查表判定）', src:'会计科目映射 · 余额方向 + 科目映射表',
    test:r=>{
@@ -361,6 +361,7 @@ function renderSwitches(){
 function runRules(){
   S.hits = [];
   S.rows.forEach((r,idx)=>{
+    if(r.parentSkip) return;   // 有辅助明细的父行不调账（明细行才是调账粒度）
     RULES.forEach(R=>{
       if(R.on && R.test(r)){
         const needAge = r.age==null && /账龄|到期|超/.test(R.why);
@@ -571,6 +572,12 @@ function exportCSV(){
         row[34+i*3] = d.code;
         row[35+i*3] = d.name;
       });
+      // 公司随项目走：项目长编码前缀即公司编码（如 丽水养云→59xxxx_... 的前缀）
+      const pjDim = dims.find(d=>d.label==='工程项目' && d.code);
+      if(pjDim){
+        const co = String(pjDim.code).split(/[_.!]/)[0];
+        if(co){ row[0]=co; }
+      }
       row[66]=P.date;
       aoa.push(row);
     });
@@ -691,12 +698,15 @@ function readExcel(file){
           n++;
         }else if(auxText && lastCode){
           // 辅助明细行：科目代码/名称向下填充
-          S.rows.push({code:lastCode, name:lastName, aux:auxText, auxArr,
+          S.rows.push({code:lastCode, name:lastName, aux:auxText, auxArr, isDetail:true,
             begDr: wide?num(c[9]):num(c[3]), begCr: wide?num(c[10]):num(c[4]),
             endDr: wide?num(c[15]):num(c[5]), endCr: wide?num(c[16]):num(c[6]), age:null});
           n++;
         }
       });
+      // 父行去重：有辅助明细的科目，父行不参与调账（防重复+父行无辅助）
+      const withDetail = new Set(S.rows.filter(r=>r.isDetail).map(r=>r.code));
+      S.rows.forEach(r=>{ if(!r.isDetail && withDetail.has(r.code)) r.parentSkip = true; });
       renderRows();
       alert(n ? ('✅ Excel 导入成功：'+n+' 行（自动跳过表头）\n请补充「账龄」列后点确认。')
               : '未识别到有效数据行。请确认首列为科目代码。');
