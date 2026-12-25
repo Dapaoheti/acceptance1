@@ -444,10 +444,13 @@ function buildVouchers(){
       const amt = Math.abs((r.endDr||0)-(r.endCr||0)) || (r.endDr||0) || (r.endCr||0) || 0;
       const dec = h.decision;
       if(dec==='清理转出' || rid==='R01' || rid==='R05'){
-        // 畸小值/负数：红字原则，转营业外收支
-        const toExpense = (r.endDr||0) >= (r.endCr||0);
-        lines.push({account:acct+'（红字冲减）', auxRaw:r.aux, auxArr:r.auxArr||[], dr:toExpense?-amt:0, cr:toExpense?0:-amt});
-        lines.push({account:'630199 营业外收入_其他', auxRaw:'', auxArr:r.auxArr||[], dr:toExpense?amt:0, cr:toExpense?0:amt});
+        // 畸小值/负数清理：红字原则；营业外收入为贷方科目——一律入【贷方】
+        const debitTail = (r.endDr||0) >= (r.endCr||0);   // 借方尾差?
+        lines.push({account:acct+'（红字冲减）', auxRaw:r.aux, auxArr:r.auxArr||[],
+                    dr:debitTail?-amt:0, cr:debitTail?0:-amt});
+        // 对方：630199 营业外收入_其他 → 恒定贷方（借方尾差=贷方红字；贷方尾差=贷方蓝字）
+        lines.push({account:'630199 营业外收入_其他', auxRaw:'', auxArr:r.auxArr||[],
+                    dr:0, cr:debitTail?-amt:amt});
       }else if(dec==='计提/冲销'){
         lines.push({account:'费用/成本科目', auxRaw:r.aux, auxArr:r.auxArr||[], dr:amt, cr:0});
         lines.push({account:acct, dr:0, cr:amt});
