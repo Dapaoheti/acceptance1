@@ -446,7 +446,7 @@ function buildVouchers(){
         // 畸小值/负数：红字原则，转营业外收支
         const toExpense = (r.endDr||0) >= (r.endCr||0);
         lines.push({account:acct+'（红字冲减）', auxRaw:r.aux, auxArr:r.auxArr||[], dr:toExpense?-amt:0, cr:toExpense?0:-amt});
-        lines.push({account: toExpense?findAcct('营业外支出'):findAcct('营业外收入'), auxRaw:'', auxArr:[], dr:toExpense?amt:0, cr:toExpense?0:amt});
+        lines.push({account:'630199 营业外收入_其他', auxRaw:'', auxArr:r.auxArr||[], dr:toExpense?amt:0, cr:toExpense?0:amt});
       }else if(dec==='计提/冲销'){
         lines.push({account:'费用/成本科目', auxRaw:r.aux, auxArr:r.auxArr||[], dr:amt, cr:0});
         lines.push({account:acct, dr:0, cr:amt});
