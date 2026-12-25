@@ -785,12 +785,39 @@ function readMaster(file){
         if(s && t) M.remap[s] = t;
       });
       M.loaded = true;
+      // 缓存到底稿本地存储：刷新不再重传
+      try{
+        localStorage.setItem('qz_master', JSON.stringify({
+          ts: Date.now(),
+          proj:M.proj, projFull:M.projFull, sup:M.sup, contract:M.contract,
+          dept:M.dept, feeSource:M.feeSource, taxItem:M.taxItem, eduType:M.eduType,
+          welfare:M.welfare, mgmtFee:M.mgmtFee, travel:M.travel, taxTransfer:M.taxTransfer,
+          remap:M.remap, acctDir:M.acctDir, auxType:M.auxType
+        }));
+      }catch(e){}
       const n = (o)=>Object.keys(o).length;
-      document.getElementById('masterStat').innerHTML =
+      // ===== 底稿缓存自动恢复 =====
+(function(){
+  try{
+    const cached = JSON.parse(localStorage.getItem('qz_master') || 'null');
+    if(cached && cached.acctDir){
+      ['proj','projFull','sup','contract','dept','feeSource','taxItem','eduType',
+       'welfare','mgmtFee','travel','taxTransfer','remap','acctDir','auxType']
+        .forEach(k=>{ if(cached[k]) Object.assign(M[k], cached[k]); });
+      M._cachedAt = new Date(cached.ts).toLocaleString();
+    }
+  }catch(e){}
+})();
+function clearMasterCache(){
+  if(!confirm('清除已缓存的底稿？（下次需要重新上传）')) return;
+  localStorage.removeItem('qz_master');
+  location.reload();
+}
+document.getElementById('masterStat').innerHTML =
         '✅ 已载入：项目 <b>'+n(M.proj)+'</b> · 供应商 <b>'+n(M.sup)+'</b> · 合同 <b>'+n(M.contract)+
         '</b> · 科目方向 <b>'+n(M.acctDir)+'</b> · 重分类映射 <b>'+n(M.remap)+'</b>';
       runRules(); renderCards();
-      alert('基础资料已载入，规则判定与凭证关联已升级。');
+      alert('基础资料已载入并已缓存——以后刷新页面自动恢复，无需重传。');
     }catch(err){ alert('底稿解析失败：'+err.message); }
   };
   fr.readAsArrayBuffer(file);
@@ -826,7 +853,7 @@ document.getElementById('masterStat').innerHTML =
   '✅ <b>标准已内置</b>：科目方向 <b>'+Object.keys(M.acctDir).length+'</b> · 辅助账类型 <b>'+Object.keys(M.auxType).length+
   '</b> · 项目 <b>'+Object.keys(M.proj).length+'</b> · 供应商 <b>'+Object.keys(M.sup).length+
   '</b> · 合同 <b>'+Object.keys(M.contract).length+'</b> · 重分类映射 <b>'+Object.keys(M.remap).length+
-  '</b>　<span style="color:#b45309">（可用真实《数据底稿》覆盖：点上方金色框导入）</span>';
+  '</b>' + (M._cachedAt ? '　<span style="color:#16a34a">♻ 已从缓存恢复（'+M._cachedAt+'）</span>' : '　<span style="color:#b45309">（导入一次即缓存，刷新免重传）</span>') + '　<a href="#" onclick="clearMasterCache()" style="color:#dc2626">清除缓存</a>';
 /* ===== 辅助账类型 → 核算项目维度反查 ===== */
 const DIMMAP = {
   '项目':        {dicts:['proj','engProj'], label:'工程项目'},
