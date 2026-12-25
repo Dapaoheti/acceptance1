@@ -575,12 +575,14 @@ function exportCSV(){
         row[34+i*3] = d.code;
         row[35+i*3] = d.name;
       });
-      // 公司随项目走：项目名称 → 《公司项目编码》反查 公司编码/公司名称/项目长编码
+      // 公司列=《公司项目编码》A列"公司编码"：项目名称→该行反查；查不到→用参数公司（绝不截编码）
       const pjDim = dims.find(d=>d.label==='工程项目');
       if(pjDim){
         const full = findProjFull(pjDim.name || '');
-        if(full && full[1]){ row[0] = full[1]; if(full[0]){ row[34]=full[0]; row[35]=pjDim.name; } }
-        else if(pjDim.code){ row[0] = String(pjDim.code).split(/[_.!]/)[0]; }
+        if(full){
+          if(full[1]) row[0] = full[1];          // 公司编码（A列）
+          if(full[0]){ row[34]=full[0]; row[35]=pjDim.name; }  // 项目长编码+名称
+        }
       }
       row[66]=P.date;
       aoa.push(row);
@@ -597,8 +599,9 @@ function exportCSV(){
 // ===== 导出参数（公司/日期/期间/凭证号） =====
 function findProjFull(name){
   if(!name) return null;
-  if(M.projFull && M.projFull[name]) return M.projFull[name];
-  for(const [k, v] of Object.entries(M.projFull||{})){
+  const P2 = M.projFull || {};
+  if(P2[name]) return P2[name];
+  for(const [k, v] of Object.entries(P2)){
     if(name.includes(k) || k.includes(name)) return v;
   }
   return null;
@@ -761,11 +764,16 @@ function readMaster(file){
         const sn = wb.SheetNames.find(s=>s.includes(name));
         return sn ? XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:''}) : [];
       };
-      // 公司项目编码：名称→长编码
+      // 公司项目编码：项目名称 → [项目长编码, 公司编码(A列), 公司名称]
       get('公司项目编码').slice(1).forEach(r=>{
-        const name = String(r[5]||r[3]||'').trim();
-        const code = String(r[4]||r[2]||'').trim();
-        if(name) M.proj[name] = code;
+        const name = String(r[5]||'').trim();
+        const projCode = String(r[4]||r[2]||'').trim();
+        const coCode = String(r[0]||'').trim();
+        const coName = String(r[1]||'').trim();
+        if(name){
+          M.proj[name] = projCode;
+          M.projFull[name] = [projCode, coCode, coName];
+        }
       });
       // 供应商编码：名称→编码
       get('供应商编码').slice(1).forEach(r=>{
